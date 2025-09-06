@@ -1,0 +1,41 @@
+{
+  "compilerOptions": {
+    // Target environment
+    "target": "ESNext",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+
+    // Project structure
+    "rootDir": "./src",
+    "outDir": "./dist",
+
+    // Type checking
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
+
+    // Source maps and declaration files
+    "sourceMap": true,
+    "declaration": true,
+    "declarationMap": true,
+
+    // Skip type checking for libraries
+    "skipLibCheck": true,
+
+    // Node.js types
+    "types": ["node"],
+
+    // Misc
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUncheckedSideEffectImports": true,
+    "moduleDetection": "force",
+            // keep Node types
+    "typeRoots": ["./node_modules/@types", "./src/types"]
+  },
+  
+    
+
+  "exclude": ["node_modules", "dist"]
+}
