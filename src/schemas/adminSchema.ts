@@ -49,12 +49,12 @@ export type LoginSchema = z.infer<typeof loginSchema>["body"];
 /* ================================
    Verify Email Schema
 ================================ */
-export const verifyEmailSchema = z.object({
-  body: z.object({
-    token: z.string().min(10, "Invalid token"),
-  }),
-});
-export type VerifyEmailSchema = z.infer<typeof verifyEmailSchema>["body"];
+// schemas/adminSchema.ts
+
+
+
+
+
 
 /* ================================
    Verify Phone Schema

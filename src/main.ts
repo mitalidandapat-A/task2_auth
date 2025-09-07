@@ -1,5 +1,5 @@
 import express from "express";
-import { config } from "./types/env";
+import { config } from "./config/env";
 import authRoutes from "./routes/authRoutes";
 import { errorHandler } from "./middlewares/errorHandler";
 
@@ -9,12 +9,17 @@ const app = express();
 app.use(express.json());
 
 // Routes
-app.use("/api/auth", authRoutes);
+const adminPath = "/admin";
+app.use(`${config.API_URL}${adminPath}`, authRoutes);
+
+app.get("/", (req, res) => {
+  res.send(`Welcome to the Training Management System`);
+});
 
 // Global error handler (keep last)
 app.use(errorHandler);
 
 // Start server
 app.listen(config.PORT, () => {
-  console.log(`Server running at http://localhost:${config.PORT}`);
+  console.log(`Server running at ${config.BASE_URL}:${config.PORT}`);
 });

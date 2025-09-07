@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import { config } from "../types/env";
+import { config } from "../config/env";
 
 // Define payload type
 export interface JWTPayload {

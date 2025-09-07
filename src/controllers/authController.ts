@@ -2,16 +2,16 @@ import { Request, Response } from "express";
 import prisma from "../db/client";
 import { asyncWrapper } from "../utils/asyncWrapper";
 import { successResponse, errorResponse } from "../utils/response";
-import { hashPassword, comparePassword } from "../utils/hashPassword";
+import { hashPassword } from "../utils/hashPassword";
+import { sendVerificationEmail } from "../utils/mailer"; 
+import crypto from "crypto";
+import { config } from "../config/env";
+import { comparePassword } from "../utils/hashPassword";
 import {
   generateAccessToken,
   generateRefreshToken,
 } from "../utils/jwt";
 
-/**
- * REGISTER new Admin/User
- */
-import crypto from "crypto";
 
 /**
  * REGISTER new Admin/User
@@ -65,10 +65,18 @@ export const register = asyncWrapper(async (req: Request, res: Response) => {
     },
   });
 
-  // 5. Respond
+  // 5. Send verification email (✅ added)
+  await sendVerificationEmail(admin.email, emailToken);
+
+  console.log(
+  `Verify email link: ${config.BASE_URL}${config.API_URL}/admin/verify-email?token=${emailToken}`
+);
+
+
+  // 6. Respond
   return successResponse(
     res,
-    { id: admin.id, email: admin.email, emailToken },
+    { id: admin.id, email: admin.email },
     "Registration successful. Please check your email for verification."
   );
 });
@@ -104,22 +112,16 @@ export const login = asyncWrapper(async (req: Request, res: Response) => {
  * VERIFY EMAIL
  */
 export const verifyEmail = asyncWrapper(async (req: Request, res: Response) => {
-  // 1. Try to read from body, then query, then header
-  let token: string | undefined = req.body?.token;
-
-  if (!token && req.query?.token) {
-    token = String(req.query.token);
-  }
-
-  if (!token && req.headers.authorization?.startsWith("Bearer ")) {
-    token = req.headers.authorization.split(" ")[1];
-  }
+  // ✅ Accept token from query OR body
+  const token: string | undefined = req.query?.token
+    ? String(req.query.token)
+    : req.body?.token;
 
   console.log("TOKEN RECEIVED:", token);
 
   if (!token) return errorResponse(res, "Token is required", 400);
 
-  // 2. Find admin with matching email token
+  // 1. Find admin with matching token
   const admin = await prisma.admin.findFirst({
     where: { emailToken: token },
   });
@@ -130,7 +132,7 @@ export const verifyEmail = asyncWrapper(async (req: Request, res: Response) => {
   if (admin.emailVerified)
     return errorResponse(res, "Email already verified", 400);
 
-  // 3. Update admin
+  // 2. Update admin as verified
   await prisma.admin.update({
     where: { id: admin.id },
     data: {
@@ -142,6 +144,9 @@ export const verifyEmail = asyncWrapper(async (req: Request, res: Response) => {
 
   return successResponse(res, {}, "Email verified successfully");
 });
+
+
+
 
 
 /**

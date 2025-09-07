@@ -1,6 +1,6 @@
 // src/utils/hashPassword.ts
 import bcrypt from 'bcryptjs';
-import { config } from '../types/env';
+import { config } from '../config/env';
 
 export const hashPassword = async (password: string): Promise<string> => {
   return bcrypt.hash(password, config.SALT_ROUNDS);

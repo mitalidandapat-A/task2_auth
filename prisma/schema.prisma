@@ -26,8 +26,8 @@ model Admin {
   instituteName     String
   instituteType     InstituteType
   fullName          String
-  email             String         @unique
-  phoneNumber       String         @unique
+  email             String     @unique    
+  phoneNumber       String      @unique   
   instituteAddress  String
   city              String
   state             String
