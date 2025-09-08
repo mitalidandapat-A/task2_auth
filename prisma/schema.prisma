@@ -22,7 +22,7 @@ enum InstituteType {
 
 
 model Admin {
-  id              String   @id @default(uuid())
+  id                String   @id @default(uuid())
   instituteName     String
   instituteType     InstituteType
   fullName          String
@@ -51,7 +51,7 @@ model Admin {
   otpExpiry         DateTime?                     // OTP expiry
   otpAttempts       Int            @default(0)    // failed OTP attempts
   phoneVerified     Boolean        @default(false)
-
+  refreshToken      String?
   // ======================
   // Timestamps
   // ======================

@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
 import prisma from "../db/client";
 import { asyncWrapper } from "../utils/asyncWrapper";
-import { successResponse, errorResponse } from "../utils/response";
+import { successResponse, errorResponse, unauthorizedResponse } from "../utils/response";
 import { hashPassword } from "../utils/hashPassword";
-import { sendVerificationEmail } from "../utils/mailer"; 
+import { sendEmail, getVerificationEmailHtml } from "../utils/mailer"; 
 import crypto from "crypto";
 import { config } from "../config/env";
 import { comparePassword } from "../utils/hashPassword";
@@ -11,6 +11,7 @@ import {
   generateAccessToken,
   generateRefreshToken,
 } from "../utils/jwt";
+
 
 
 /**
@@ -43,7 +44,7 @@ export const register = asyncWrapper(async (req: Request, res: Response) => {
   const emailToken = crypto.randomBytes(32).toString("hex");
   const verificationExpiry = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
 
-  // 4. Create admin with verification fields
+  // 4. Create admin
   const admin = await prisma.admin.create({
     data: {
       instituteName,
@@ -65,13 +66,14 @@ export const register = asyncWrapper(async (req: Request, res: Response) => {
     },
   });
 
-  // 5. Send verification email (✅ added)
-  await sendVerificationEmail(admin.email, emailToken);
+  // 5. Send verification email
+  const verificationLink = `${config.BASE_URL}${config.API_URL}/admin/verify-email?token=${emailToken}`;
+  const plainText = `Please verify your email by visiting this link: ${verificationLink}`;
+  const htmlBody = getVerificationEmailHtml(verificationLink);
 
-  console.log(
-  `Verify email link: ${config.BASE_URL}${config.API_URL}/admin/verify-email?token=${emailToken}`
-);
+  await sendEmail(admin.email, "Email Verification", plainText, htmlBody);
 
+  console.log("Verify email link:", verificationLink);
 
   // 6. Respond
   return successResponse(
@@ -83,36 +85,75 @@ export const register = asyncWrapper(async (req: Request, res: Response) => {
 
 
 
+
+
 /**
  * LOGIN
  */
-export const login = asyncWrapper(async (req: Request, res: Response) => {
-  const { email, password } = req.body;
+export const login = async (req: Request, res: Response): Promise<Response> => {
+  const { fullName, email, password } = req.body;
+
+  // 1Check if fullName or email is provided
+  if (!fullName && !email) {
+    return unauthorizedResponse(res, "Username, Fullname or Email is required");
+  }
 
   // Find user
-  const admin = await prisma.admin.findUnique({ where: { email } });
-  if (!admin) return errorResponse(res, "Invalid email or password", 401);
+  const validUser = await prisma.admin.findFirst({
+    where: {
+      OR: [{ fullName }, { email }],
+    },
+  });
+
+  if (!validUser) {
+    return unauthorizedResponse(res, "User not found");
+  }
 
   // Compare password
-  const valid = await comparePassword(password, admin.password);
-  if (!valid) return errorResponse(res, "Invalid email or password", 401);
+  const isPasswordCorrect = await comparePassword(password, validUser.password);
+  if (!isPasswordCorrect) {
+    return unauthorizedResponse(res, "Invalid user credentials");
+  }
+
+  // Prepare logged user info
+  const loggedUser = await prisma.admin.findFirst({
+    where: { id: validUser.id },
+    select: { id: true, fullName: true, email: true, role: true },
+  });
+
+  if (!loggedUser) {
+    return unauthorizedResponse(res, "Admin not found");
+  }
 
   // Generate tokens
-  const accessToken = generateAccessToken({ id: admin.id, role: admin.role });
-  const refreshToken = generateRefreshToken({ id: admin.id, role: admin.role });
+  const jwtPayload = { id: loggedUser.id, email: loggedUser.email, role: loggedUser.role };
+  const accessToken = generateAccessToken(jwtPayload);
+  const refreshToken = generateRefreshToken(jwtPayload);
 
+  // Save refresh token in DB
+  await prisma.admin.update({
+    where: { id: loggedUser.id },
+    data: { refreshToken },
+  });
+
+  // Set cookies
+  res.cookie("accessToken", accessToken, { httpOnly: true, secure: true, maxAge: 20 * 1000 });
+  res.cookie("refreshToken", refreshToken, { httpOnly: true, secure: true, maxAge: 2 * 60 * 1000 });
+
+  // Send response
   return successResponse(
     res,
-    { accessToken, refreshToken },
-    "Login successful"
+    { email: loggedUser.email, _accessToken: accessToken, _refreshToken: refreshToken },
+    `${loggedUser.fullName} is logged in successfully`
   );
-});
+};
+
 
 /**
  * VERIFY EMAIL
  */
 export const verifyEmail = asyncWrapper(async (req: Request, res: Response) => {
-  // ✅ Accept token from query OR body
+  //  Accept token from query OR body
   const token: string | undefined = req.query?.token
     ? String(req.query.token)
     : req.body?.token;
@@ -153,17 +194,26 @@ export const verifyEmail = asyncWrapper(async (req: Request, res: Response) => {
  * VERIFY PHONE
  */
 export const verifyPhone = asyncWrapper(async (req: Request, res: Response) => {
-  const { code, phoneNumber } = req.body;
+  // query 
+  const phoneNumber = String(req.query.phoneNumber);
+  const code = String(req.query.code);
 
+  if (!phoneNumber || !code) {
+    return errorResponse(res, "Phone number and OTP code are required", 400);
+  }
+
+  // DB to admin 
   const admin = await prisma.admin.findUnique({ where: { phoneNumber } });
   if (!admin) return errorResponse(res, "Admin not found", 404);
 
+  // OTP check
   if (admin.otpCode !== code) return errorResponse(res, "Invalid OTP", 400);
   if (!admin.otpExpiry || admin.otpExpiry < new Date())
     return errorResponse(res, "OTP expired", 400);
   if (admin.phoneVerified)
     return errorResponse(res, "Phone already verified", 400);
 
+  // Update admin
   await prisma.admin.update({
     where: { id: admin.id },
     data: {
@@ -179,20 +229,45 @@ export const verifyPhone = asyncWrapper(async (req: Request, res: Response) => {
 
 
 
+
 //otp send console
 
-export const sendOtp = asyncWrapper(async (req: Request, res: Response) => {
-  const { phoneNumber } = req.body;
+// Send OTP
 
+
+
+// Verify OTP
+const initiateOtp = async (phoneNumber: string) => {
   const otp = (Math.floor(100000 + Math.random() * 900000)).toString();
-  const otpExpiry = new Date(Date.now() + 5 * 60 * 1000);
+  const otpExpiry = new Date(Date.now() + 5 * 60 * 1000); // 5 min expiry
 
-  const admin = await prisma.admin.update({
+  await prisma.admin.update({
     where: { phoneNumber },
     data: { otpCode: otp, otpExpiry },
   });
 
-  console.log("Generated OTP:", otp);
+  console.log(`Generated OTP for ${phoneNumber}: ${otp}`);
+  return otp;
+};
 
-  return successResponse(res, {}, "OTP sent successfully (check console)");
+export const sendOtpPhone = asyncWrapper(async (req: Request, res: Response) => {
+  // Query থেকে phoneNumber নেওয়া
+  const phoneNumber = String(req.query.phoneNumber);
+
+  if (!phoneNumber) {
+    return errorResponse(res, "Phone number is required");
+  }
+
+  const user = await prisma.admin.findUnique({ where: { phoneNumber } });
+  if (!user) return unauthorizedResponse(res, "User is not found");
+
+  if (user.phoneVerified) {
+    return successResponse(res, "Phone already verified");
+  }
+
+  await initiateOtp(phoneNumber); // OTP generate
+
+  return successResponse(res, "OTP sent successfully (check console)");
 });
+
+

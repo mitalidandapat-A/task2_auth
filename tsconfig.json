@@ -2,8 +2,8 @@
   "compilerOptions": {
     // Target environment
     "target": "ESNext",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "commonjs",
+    "moduleResolution": "node",
 
     // Project structure
     "rootDir": "./src",
@@ -32,7 +32,7 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
             // keep Node types
-    "typeRoots": ["./node_modules/@types", "./src/types"]
+    "typeRoots": ["./node_modules/@types", "./src/config/env.ts"]
   },
   
     

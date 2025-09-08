@@ -15,3 +15,12 @@ export const errorResponse = (res: Response, message = 'Error', status = 500, er
     errors,
   });
 };
+export const unauthorizedResponse = (
+  res: Response,
+  message = "Unauthorized"
+): Response => {
+  return res.status(401).json({
+    success: false,
+    message,
+  });
+};

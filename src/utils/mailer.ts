@@ -1,59 +1,56 @@
 import nodemailer from "nodemailer";
-import SMTPTransport from "nodemailer/lib/smtp-transport";
 import { config } from "../config/env";
+// Adjust the path as needed to your config file
 
-
-const smtpOptions: SMTPTransport.Options = {
-  host: config.smtpHost,
-  port: Number(config.smtpPort),
-  secure: Number(config.smtpPort) === 465, // true for 465, false for other ports
+// Transporter setup
+const transporter = nodemailer.createTransport({
+  service: "gmail",
   auth: {
     user: config.email_user,
     pass: config.email_pass,
   },
-};
+});
 
-const transporter = nodemailer.createTransport(smtpOptions);
-
-export const sendVerificationEmail = async (to: string, token: string) => {
-  // Include token in the link
-  const verificationLink = `${config.BASE_URL}${config.API_URL}/admin/verify-email?token=${token}`;
-
-  console.log("Generated token:", token);
-  console.log(`Verification link: ${verificationLink}`);
-
-  const htmlContent = `
-  <!doctype html>
-  <html>
-    <body style="font-family: Arial, sans-serif;">
+// HTML template for verification email
+export const getVerificationEmailHtml = (verificationLink: string): string => {
+  return `
+    <div style="font-family: Arial, sans-serif; line-height: 1.5;">
       <h2>Email Verification</h2>
-      <p>Thanks for signing up! Please confirm your email.</p>
-
-      <!-- Button -->
-      <a href="${verificationLink}" style="display:inline-block; padding:10px 20px; background:#2563eb; color:#fff; border-radius:6px; text-decoration:none;">
+      <p>Please verify your email by clicking the button below:</p>
+      <a href="${verificationLink}" 
+         style="display: inline-block; padding: 10px 20px; 
+                background-color: #4CAF50; color: white; 
+                text-decoration: none; border-radius: 5px;">
         Verify Email
       </a>
-
-      <p style="margin-top:20px; color:#555;">
-        If the button doesn’t work, copy and paste this link into your browser:
-      </p>
-      <code style="display:block; padding:10px; background:#f4f4f7; border:1px solid #ddd; margin-top:10px; word-break:break-all;">
-        ${verificationLink}
-      </code>
-
-      <p style="margin-top:20px; font-size:12px; color:#777;">
-        If you did not create this account, you can ignore this email.
-      </p>
-    </body>
-  </html>
+      <p>If the button doesn’t work, copy and paste this link into your browser:</p>
+      <p><a href="${verificationLink}">${verificationLink}</a></p>
+    </div>
   `;
-
-  await transporter.sendMail({
-    from: `"CodeByTechnology" <${config.email_user}>`,
-    to,
-    subject: "Please verify your email",
-    html: htmlContent,
-  });
-
-  console.log("Verification email has been sent");
 };
+
+// Reusable function to send email
+export const sendEmail = async (
+  to: string,
+  subject: string,
+  text: string,
+  html?: string
+): Promise<void> => {
+  try {
+    const mailOptions = {
+      from: config.email_from,
+      to,
+      subject,
+      text,
+      html,
+    };
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log("Email sent: ", info.messageId);
+  } catch (error) {
+    console.error("Error sending email:", error);
+    throw error;
+  }
+};
+
+export default transporter;

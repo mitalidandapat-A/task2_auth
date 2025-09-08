@@ -6,6 +6,7 @@ declare namespace NodeJS {
     NODE_ENV?: "development" | "production" | "test";
     PORT?: string;
     BASE_URL?: string;
+    DATABASE_URL?: string;
     API_URL?: string;
     JWT_ACCESS_SECRET?: string;
     JWT_REFRESH_SECRET?: string;
@@ -22,15 +23,16 @@ declare namespace NodeJS {
 export const config = {
   NODE_ENV: process.env.NODE_ENV || "development",
   PORT: process.env.PORT || "5000",
-  BASE_URL: process.env.DATABASE_URL || "",
+  BASE_URL: process.env.BASE_URL || "",
   API_URL: process.env.API_URL || "/api",
+  DATABASE_URL: process.env.DATABASE_URL || "",
   JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET || "",
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || "",
   SALT_ROUNDS: parseInt(process.env.SALT_ROUNDS || "10", 10),
   //SMTP CONFIGURATION FOR NODE MAILER
    smtpHost:process.env.SMTP_HOST || "smtp.gmail.com",
     smtpPort:process.env.SMTP_PORT || "",
-    email_user:process.env.SMTP_USER || "",
-    email_pass:process.env.SMTP_PASS || "",
+    email_user:process.env.SMTP_USER || "sonudandapat912@gmail.com",
+    email_pass:process.env.SMTP_PASS || "bzvjkvppwvfxeoyp",
     email_from:process.env.EMAIL_FROM || ""
 };

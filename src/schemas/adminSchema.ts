@@ -59,10 +59,6 @@ export type LoginSchema = z.infer<typeof loginSchema>["body"];
 /* ================================
    Verify Phone Schema
 ================================ */
-export const verifyPhoneSchema = z.object({
-  body: z.object({
-    phoneNumber: z.string().min(10, "Invalid phone number"),
-    code: z.string().min(4, "Invalid OTP"),
-  }),
-});
-export type VerifyPhoneSchema = z.infer<typeof verifyPhoneSchema>["body"];
+
+// Query parameter validation
+
