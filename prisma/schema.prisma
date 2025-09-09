@@ -19,8 +19,26 @@ enum InstituteType {
   INDIVIDUAL_TUTOR
 }
 
+enum AccountStatus {
+  PENDING_VERIFICATION
+  PHONE_VERIFIED
+  BLOCKED
+}
 
+enum KycStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
 
+model KycDocument {
+  id          String   @id @default(uuid())
+  adminId     String
+  admid       Admin     @relation(fields: [adminId], references: [id])
+  docType     String   
+  filePath    String   
+  uploadedAt  DateTime @default(now())
+}
 model Admin {
   id                String   @id @default(uuid())
   instituteName     String
@@ -37,24 +55,31 @@ model Admin {
   acceptedTerms     Boolean
   acceptedPrivacy   Boolean
 
-  // ======================
+  
   // Email verification
-  // ======================
+  
   emailToken        String?        @unique      // token for email verification
   emailVerified     Boolean        @default(false)
   verificationExpiry DateTime?                    // when email token expires
 
-  // ======================
+  
   // Phone verification
-  // ======================
-  otpCode           String?                       // 6-digit OTP
-  otpExpiry         DateTime?                     // OTP expiry
-  otpAttempts       Int            @default(0)    // failed OTP attempts
-  phoneVerified     Boolean        @default(false)
+  
+  otpCode           String?
+  otpExpiry         DateTime?
+  otpAttempts       Int      @default(0)
+  phoneVerified     Boolean  @default(false)
+  accountStatus     AccountStatus @default(PENDING_VERIFICATION)
   refreshToken      String?
-  // ======================
+
+
+  // KYC
+  kycStatus         KycStatus       @default(PENDING)
+  kycRejectReason   String?
+  kycDocuments      KycDocument[]   // relation
+  
   // Timestamps
-  // ======================
+  
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 

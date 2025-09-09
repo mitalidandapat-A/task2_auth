@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-/* ================================
-   Register (Admin) Schema
-================================ */
+
+   //Register (Admin) Schema
+
 export const registerSchema = z.object({
   body: z.object({
     instituteName: z
@@ -33,9 +33,9 @@ export const registerSchema = z.object({
 });
 export type RegisterSchema = z.infer<typeof registerSchema>["body"];
 
-/* ================================
-   Login Schema
-================================ */
+
+  // Login Schema
+
 export const loginSchema = z.object({
   body: z.object({
     email: z.string().email({ message: "Invalid email" }),
@@ -46,19 +46,12 @@ export const loginSchema = z.object({
 });
 export type LoginSchema = z.infer<typeof loginSchema>["body"];
 
-/* ================================
-   Verify Email Schema
-================================ */
-// schemas/adminSchema.ts
 
 
 
 
 
 
-/* ================================
-   Verify Phone Schema
-================================ */
 
-// Query parameter validation
+
 

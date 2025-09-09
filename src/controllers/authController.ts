@@ -7,16 +7,16 @@ import { sendEmail, getVerificationEmailHtml } from "../utils/mailer";
 import crypto from "crypto";
 import { config } from "../config/env";
 import { comparePassword } from "../utils/hashPassword";
-import {
-  generateAccessToken,
-  generateRefreshToken,
-} from "../utils/jwt";
+import {generateAccessToken,generateRefreshToken} from "../utils/jwt";
+import { AccountStatus } from "@prisma/client";
 
+// Simple OTP generator function
+function generateOtp(length: number = 6): string {
+  return Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
+}
 
-
-/**
- * REGISTER new Admin/User
- */
+ //REGISTER new Admin/User
+ 
 export const register = asyncWrapper(async (req: Request, res: Response) => {
   const {
     instituteName,
@@ -83,13 +83,8 @@ export const register = asyncWrapper(async (req: Request, res: Response) => {
   );
 });
 
-
-
-
-
-/**
- * LOGIN
- */
+//LOGIN
+ 
 export const login = async (req: Request, res: Response): Promise<Response> => {
   const { fullName, email, password } = req.body;
 
@@ -148,10 +143,8 @@ export const login = async (req: Request, res: Response): Promise<Response> => {
   );
 };
 
+ //VERIFY EMAIL
 
-/**
- * VERIFY EMAIL
- */
 export const verifyEmail = asyncWrapper(async (req: Request, res: Response) => {
   //  Accept token from query OR body
   const token: string | undefined = req.query?.token
@@ -187,14 +180,51 @@ export const verifyEmail = asyncWrapper(async (req: Request, res: Response) => {
 });
 
 
+// create OTP - SEND console log used
+
+const initiateOtp = async (phoneNumber: string) => {
+  const otp = generateOtp();
+  const otpExpiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes expiry
+
+  // Update admin with OTP and reset attempts
+  await prisma.admin.update({
+    where: { phoneNumber },
+    data: {
+      otpCode: otp,
+      otpExpiry,
+      otpAttempts: 0,
+    },
+  });
+
+  console.log(`Generated OTP for ${phoneNumber}: ${otp}`);
+  return otp;
+};
+
+// SEND OTP - PHONE
+
+export const sendOtpPhone = asyncWrapper(async (req: Request, res: Response) => {
+  // Normalize phone number: trim spaces
+  let phoneNumber = String(req.query.phoneNumber || "").trim();
+  phoneNumber = phoneNumber.startsWith("+") ? phoneNumber : "+91" + phoneNumber;
+
+  if (!phoneNumber) return errorResponse(res, "Phone number is required");
+
+  const admin = await prisma.admin.findUnique({ where: { phoneNumber } });
+  if (!admin) return unauthorizedResponse(res, "User not found");
+
+  if (admin.accountStatus === AccountStatus.BLOCKED) {
+    return errorResponse(res, "User account is blocked");
+  }
+
+  if (admin.phoneVerified) return successResponse(res, "Phone already verified");
+   await initiateOtp(phoneNumber);
+
+  return successResponse(res, "OTP sent successfully (check console)");
+});
 
 
-
-/**
- * VERIFY PHONE
- */
-export const verifyPhone = asyncWrapper(async (req: Request, res: Response) => {
-  // query 
+// VERIFY PHONE 
+ export const verifyPhone = asyncWrapper(async (req: Request, res: Response) => {
   const phoneNumber = String(req.query.phoneNumber);
   const code = String(req.query.code);
 
@@ -202,72 +232,40 @@ export const verifyPhone = asyncWrapper(async (req: Request, res: Response) => {
     return errorResponse(res, "Phone number and OTP code are required", 400);
   }
 
-  // DB to admin 
-  const admin = await prisma.admin.findUnique({ where: { phoneNumber } });
-  if (!admin) return errorResponse(res, "Admin not found", 404);
+  const user = await prisma.admin.findUnique({ where: { phoneNumber } });
+  if (!user) return unauthorizedResponse(res, "User not found");
 
-  // OTP check
-  if (admin.otpCode !== code) return errorResponse(res, "Invalid OTP", 400);
-  if (!admin.otpExpiry || admin.otpExpiry < new Date())
-    return errorResponse(res, "OTP expired", 400);
-  if (admin.phoneVerified)
-    return errorResponse(res, "Phone already verified", 400);
-
-  // Update admin
-  await prisma.admin.update({
-    where: { id: admin.id },
-    data: {
-      phoneVerified: true,
-      otpCode: null, // clear OTP after use
-      otpExpiry: null,
-      otpAttempts: 0,
-    },
-  });
-
-  return successResponse(res, {}, "Phone verified successfully");
-});
-
-
-
-
-//otp send console
-
-// Send OTP
-
-
-
-// Verify OTP
-const initiateOtp = async (phoneNumber: string) => {
-  const otp = (Math.floor(100000 + Math.random() * 900000)).toString();
-  const otpExpiry = new Date(Date.now() + 5 * 60 * 1000); // 5 min expiry
+  if (user.otpCode !== code) return errorResponse(res, "Invalid OTP", 400);
+  if (!user.otpExpiry || user.otpExpiry < new Date()) return errorResponse(res, "OTP expired", 400);
+  if (user.phoneVerified) return successResponse(res, "Phone already verified");
 
   await prisma.admin.update({
     where: { phoneNumber },
-    data: { otpCode: otp, otpExpiry },
+    data: {
+      phoneVerified: true,
+      otpCode: null,
+      otpExpiry: null,
+    },
   });
 
-  console.log(`Generated OTP for ${phoneNumber}: ${otp}`);
-  return otp;
-};
-
-export const sendOtpPhone = asyncWrapper(async (req: Request, res: Response) => {
-  // Query থেকে phoneNumber নেওয়া
-  const phoneNumber = String(req.query.phoneNumber);
-
-  if (!phoneNumber) {
-    return errorResponse(res, "Phone number is required");
-  }
-
-  const user = await prisma.admin.findUnique({ where: { phoneNumber } });
-  if (!user) return unauthorizedResponse(res, "User is not found");
-
-  if (user.phoneVerified) {
-    return successResponse(res, "Phone already verified");
-  }
-
-  await initiateOtp(phoneNumber); // OTP generate
-
-  return successResponse(res, "OTP sent successfully (check console)");
+  return successResponse(res, "Phone verified successfully");
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
