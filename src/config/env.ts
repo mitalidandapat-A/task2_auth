@@ -1,6 +1,17 @@
 import dotenv from "dotenv";
 dotenv.config();
 
+import { JWTPayload } from "../utils/jwt"; 
+
+declare global {
+  namespace Express {
+    interface Request {
+      decode?: JWTPayload;
+    }
+  }
+}
+
+
 declare namespace NodeJS {
   interface ProcessEnv {
     NODE_ENV?: "development" | "production" | "test";
@@ -17,6 +28,10 @@ declare namespace NodeJS {
     email_user:string;
     email_pass:string;
     email_from:string
+    CLOUDINARY_CLOUD_NAME:Number | string;
+    CLOUDINARY_API_KEY:string;
+    CLOUDINARY_API_SECRET:string;
+    
   }
 }
 
@@ -33,6 +48,9 @@ export const config = {
    smtpHost:process.env.SMTP_HOST || "smtp.gmail.com",
     smtpPort:process.env.SMTP_PORT || "",
     email_user:process.env.SMTP_USER || "sonudandapat912@gmail.com",
-    email_pass:process.env.SMTP_PASS || "bzvjkvppwvfxeoyp",
-    email_from:process.env.EMAIL_FROM || ""
+    email_pass:process.env.SMTP_PASS || "bzvjkvppwvfxeoyp", 
+    email_from:process.env.EMAIL_FROM || "",
+    CLOUDINARY_CLOUD_NAME:process.env.CLOUDINARY_CLOUD_NAME || "",
+    CLOUDINARY_API_KEY:process.env.CLOUDINARY_API_KEY || "",
+    CLOUDINARY_API_SECRET:process.env.CLOUDINARY_API_SECRET || ""
 };

@@ -6,8 +6,8 @@ import { config } from "../config/env";
 const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
-    user: config.email_user,
-    pass: config.email_pass,
+    user: "mitalidandapat31@gmail.com",
+    pass: "uigdydlkcqorizmv",
   },
 });
 
@@ -38,7 +38,7 @@ export const sendEmail = async (
 ): Promise<void> => {
   try {
     const mailOptions = {
-      from: config.email_from,
+      from: "mitalidandapat31@gmail.com",
       to,
       subject,
       text,

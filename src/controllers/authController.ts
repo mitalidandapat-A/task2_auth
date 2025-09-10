@@ -9,11 +9,17 @@ import { config } from "../config/env";
 import { comparePassword } from "../utils/hashPassword";
 import {generateAccessToken,generateRefreshToken} from "../utils/jwt";
 import { AccountStatus } from "@prisma/client";
+import { uploadToCloudinary } from "../utils/cloudinary";
+import { KYC_REQUIREMENTS } from "../config/kycDocs";
 
 // Simple OTP generator function
 function generateOtp(length: number = 6): string {
   return Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
+
 }
+
+
+
 
  //REGISTER new Admin/User
  
@@ -212,10 +218,6 @@ export const sendOtpPhone = asyncWrapper(async (req: Request, res: Response) => 
   const admin = await prisma.admin.findUnique({ where: { phoneNumber } });
   if (!admin) return unauthorizedResponse(res, "User not found");
 
-  if (admin.accountStatus === AccountStatus.BLOCKED) {
-    return errorResponse(res, "User account is blocked");
-  }
-
   if (admin.phoneVerified) return successResponse(res, "Phone already verified");
    await initiateOtp(phoneNumber);
 
@@ -225,26 +227,49 @@ export const sendOtpPhone = asyncWrapper(async (req: Request, res: Response) => 
 
 // VERIFY PHONE 
  export const verifyPhone = asyncWrapper(async (req: Request, res: Response) => {
-  const phoneNumber = String(req.query.phoneNumber);
-  const code = String(req.query.code);
+  const { phoneNumber, otp } = req.query as { phoneNumber: string; otp: string };
 
-  if (!phoneNumber || !code) {
-    return errorResponse(res, "Phone number and OTP code are required", 400);
+  if (!phoneNumber || !otp) return errorResponse(res, "Phone number and OTP are required");
+
+  const normalizedPhone = phoneNumber.startsWith("+") ? phoneNumber : "+91" + phoneNumber;
+
+  const admin = await prisma.admin.findUnique({ where: { phoneNumber: normalizedPhone } });
+  if (!admin) return unauthorizedResponse(res, "User not found");
+
+  if (admin.phoneVerified) {
+    return successResponse(res, "Phone already verified");
   }
+  if (!admin.otpExpiry || new Date() > admin.otpExpiry) {
+    return errorResponse(res, "OTP expired. Please request a new one.");
+  }
+  if (admin.otpCode !== otp) {
+    const attempts = admin.otpAttempts + 1;
 
-  const user = await prisma.admin.findUnique({ where: { phoneNumber } });
-  if (!user) return unauthorizedResponse(res, "User not found");
+    if (attempts >= 3) {
+      await prisma.admin.update({
+        where: { phoneNumber: normalizedPhone },
+        data: {
+          accountStatus: "BLOCKED", 
+          otpAttempts: attempts,
+        },
+      });
+      return errorResponse(res, "Too many failed attempts. Account blocked.");
+    }
+    await prisma.admin.update({
+      where: { phoneNumber: normalizedPhone },
+      data: { otpAttempts: attempts },
+    });
 
-  if (user.otpCode !== code) return errorResponse(res, "Invalid OTP", 400);
-  if (!user.otpExpiry || user.otpExpiry < new Date()) return errorResponse(res, "OTP expired", 400);
-  if (user.phoneVerified) return successResponse(res, "Phone already verified");
-
+    return errorResponse(res, `Invalid OTP. You have ${3 - attempts} attempts left.`);
+  }
   await prisma.admin.update({
-    where: { phoneNumber },
+    where: { phoneNumber: normalizedPhone },
     data: {
       phoneVerified: true,
+      accountStatus: "PHONE_VERIFIED",
       otpCode: null,
       otpExpiry: null,
+      otpAttempts: 0,
     },
   });
 
@@ -252,20 +277,82 @@ export const sendOtpPhone = asyncWrapper(async (req: Request, res: Response) => 
 });
 
 
+function getFirstFilePath(fileArr?: Express.Multer.File[]): string | undefined {
+  if (!fileArr || fileArr.length === 0) {
+    return undefined; 
+  }
+   
+}
+// KYC UPLOAD - FILE
+export const updateKycDetails = async (req:Request, res: Response) => {
+  try {
+    const id = req.user?.id;
+    if (!id) {
+      return errorResponse(res, "Unauthorized: User ID missing");
+    }
+    
+    const { instituteType } = req.body;
+
+    if (!instituteType) {
+      return errorResponse(res, "Institute type is missing");
+    }
+
+   
+    const files = req.files as Record<string, Express.Multer.File[]>;
+
+    if (!files || Object.keys(files).length === 0) {
+      return errorResponse(res, "No files uploaded");
+    }
+     
+    let requiredFields: string[] = [];
+    if (instituteType === "  COACHING_CENTER" || instituteType === "EDUCATIONAL_INSTITUTE") {
+      requiredFields = [
+        "tutorGovtId",
+        "educationalCertificate",
+        "tutorPhoto",
+        "addressProof",
+      ];
+    } else {
+      requiredFields = [
+        "instituteRegCertificate",
+        "gstCertificate",
+        "adminGovtId",
+        "adminGovtPhoto",
+        "establishmentProof",
+      ];
+    }
+
+    for (const field of requiredFields) {
+      if (!files[field]?.[0]) {
+        return errorResponse(res, `Missing required file: ${field}`);
+      }
+    }
 
 
+    // 
+    const savedDocs: any = [];
+    for (const key of Object.keys(files)) {
+    const filePath = getFirstFilePath(files[key]);
+    if (!filePath) continue;
+      if (filePath) {
+        const uploaded = await uploadToCloudinary(filePath);
+        const doc = await prisma.kycDocument.create({
+          data: {
+            adminId: id,
+            docType: key,
+            filePath: uploaded.secure_url,
+          },
+        });
+        savedDocs.push(doc);
+      }
+    }
 
-
-
-
-
-
-
-
-
-
-
-
+    return successResponse(res, "KYC uploaded successfully", savedDocs);
+  } catch (error: any) {
+    console.error(error);
+    return errorResponse(res, error.message || "Something went wrong", 500);
+  }
+};
 
 
 
