@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import prisma from "../db/client";
+import { prisma } from "../db/client";
 import { asyncWrapper } from "../utils/asyncWrapper";
 import { successResponse, errorResponse, unauthorizedResponse } from "../utils/response";
 import { hashPassword } from "../utils/hashPassword";
@@ -9,9 +9,12 @@ import { config } from "../config/env";
 import { comparePassword } from "../utils/hashPassword";
 import {generateAccessToken,generateRefreshToken} from "../utils/jwt";
 import { AccountStatus } from "@prisma/client";
-import { uploadToCloudinary } from "../utils/cloudinary";
-import { KYC_REQUIREMENTS } from "../config/kycDocs";
-
+import { calculateProfileCompletion, getNextSteps } from "../utils/profileCompletion";
+import { uploadCloudinary } from "../utils/cloudinary";
+import { TokenPayload } from "../config/index.d";
+import { } from "../types/express.d"
+import fs from "fs/promises";
+import { string } from "zod";
 // Simple OTP generator function
 function generateOtp(length: number = 6): string {
   return Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
@@ -277,82 +280,86 @@ export const sendOtpPhone = asyncWrapper(async (req: Request, res: Response) => 
 });
 
 
-function getFirstFilePath(fileArr?: Express.Multer.File[]): string | undefined {
-  if (!fileArr || fileArr.length === 0) {
-    return undefined; 
+
+
+
+export const updateKycDetails = asyncWrapper(async (req: Request, res: Response) => {
+  const { uid } = req.decode as TokenPayload;
+  console.log("The user id is:", uid);
+
+  const { instituteType } = req.query;
+  if (!instituteType) {
+    return errorResponse(res, "Institute type is missing");
   }
-   
-}
-// KYC UPLOAD - FILE
-export const updateKycDetails = async (req:Request, res: Response) => {
-  try {
-    const id = req.user?.id;
-    if (!id) {
-      return errorResponse(res, "Unauthorized: User ID missing");
-    }
-    
-    const { instituteType } = req.body;
 
-    if (!instituteType) {
-      return errorResponse(res, "Institute type is missing");
-    }
+  // ✅ check admin exists
+  const admin = await prisma.admin.findUnique({
+    where: { id: uid },
+    select: { id: true, instituteType: true },
+  });
 
-   
-    const files = req.files as Record<string, Express.Multer.File[]>;
-
-    if (!files || Object.keys(files).length === 0) {
-      return errorResponse(res, "No files uploaded");
-    }
-     
-    let requiredFields: string[] = [];
-    if (instituteType === "  COACHING_CENTER" || instituteType === "EDUCATIONAL_INSTITUTE") {
-      requiredFields = [
-        "tutorGovtId",
-        "educationalCertificate",
-        "tutorPhoto",
-        "addressProof",
-      ];
-    } else {
-      requiredFields = [
-        "instituteRegCertificate",
-        "gstCertificate",
-        "adminGovtId",
-        "adminGovtPhoto",
-        "establishmentProof",
-      ];
-    }
-
-    for (const field of requiredFields) {
-      if (!files[field]?.[0]) {
-        return errorResponse(res, `Missing required file: ${field}`);
-      }
-    }
-
-
-    // 
-    const savedDocs: any = [];
-    for (const key of Object.keys(files)) {
-    const filePath = getFirstFilePath(files[key]);
-    if (!filePath) continue;
-      if (filePath) {
-        const uploaded = await uploadToCloudinary(filePath);
-        const doc = await prisma.kycDocument.create({
-          data: {
-            adminId: id,
-            docType: key,
-            filePath: uploaded.secure_url,
-          },
-        });
-        savedDocs.push(doc);
-      }
-    }
-
-    return successResponse(res, "KYC uploaded successfully", savedDocs);
-  } catch (error: any) {
-    console.error(error);
-    return errorResponse(res, error.message || "Something went wrong", 500);
+  if (!admin) {
+    return errorResponse(res, "Admin not found");
   }
-};
+
+  // ✅ enforce matching instituteType
+  if (admin.instituteType !== instituteType) {
+    return errorResponse(
+      res,
+      `You are not authorized to upload KYC for '${instituteType}'. Your assigned institute type is '${admin.instituteType}'.`
+    );
+  }
+
+  // ✅ multer uploaded files
+  const files = req.files as Record <string, Express.Multer.File[] >;
+  if (!files || Object.keys(files).length === 0) {
+    return errorResponse(res, "No KYC documents uploaded");
+  }
+
+  const savedDocs = [];
+
+  for (const [docType, fileArray] of Object.entries(files)) {
+    const file = fileArray[0];
+    if (!file) continue;
+
+    try {
+      // Upload to cloudinary
+      const uploaded = await uploadCloudinary(file.path);
+
+      // Delete local file
+      await fs.unlink(file.path);
+
+      // Save in DB (upsert: replace if docType already exists)
+      const savedDoc = await prisma.kycDocument.upsert  ({
+        where: {
+          adminId_docType_unique : { adminId: uid , docType  }  , // ✅ create compound unique index
+        },
+        update : {
+          cloudUrl: uploaded?.url || null,
+          mimeType: file.mimetype,
+          size: file.size,
+          uploadedAt: new Date(),
+        },
+        create: {
+          adminId: uid,
+          docType,
+          filePath: file.path,
+          cloudUrl: uploaded?.url || null,
+          mimeType: file.mimetype,
+          size: file.size,
+        },
+      });
+
+      savedDocs.push(savedDoc);
+    } catch (err) {
+      console.error(`Failed to process ${docType}`, err);
+    }
+  }
+
+  console.log("Saved KYC docs:", savedDocs);
+
+  return successResponse(res, "KYC documents uploaded successfully", savedDocs as any);
+});
 
 
 

@@ -7,7 +7,6 @@ import { registerSchema, loginSchema } from "../schemas/adminSchema";
 import { emailValidRequest } from "../middlewares/emailValidRequest";
 
 
-
 // Register
 router.post("/admin-register", validateRequest(registerSchema), register);
 

@@ -2,12 +2,13 @@ import express from "express";
 import { config } from "./config/env";
 import authRoutes from "./routes/authRoutes";
 import { errorHandler } from "./middlewares/errorHandler";
-import kycRoutes from "./routes/kycRoutes";
+import path from "path";
+import cookieParser   from "cookie-parser"
 const app = express();
-
+app.use(cookieParser());
 // Middleware: parse JSON
 app.use(express.json());
-
+app.use(express.urlencoded({extended:true}));
 // Routes
 const adminPath = "/admin";
 app.use(`${config.API_URL}${adminPath}`, authRoutes);
@@ -15,9 +16,8 @@ app.use(`${config.API_URL}${adminPath}`, authRoutes);
 app.get("/", (req, res) => {
   res.send(`Welcome to the Training Management System`);
 });
-app.use(`${config.API_URL}${adminPath}`, kycRoutes);
+app.use("/uploads", express.static(path.resolve(__dirname, "uploads")));
 
-// Global error handler (keep last)
 app.use(errorHandler);
 
 // Start server

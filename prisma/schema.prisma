@@ -31,56 +31,57 @@ enum KycStatus {
   REJECTED
 }
 
-
 model KycDocument {
   id          String   @id @default(uuid())
   adminId     String
-  admid       Admin     @relation(fields: [adminId], references: [id])
+  admin       Admin    @relation(fields: [adminId], references: [id])
+  
   docType     String   
   filePath    String   
+  cloudUrl    String?  
+  mimeType    String   
+  size        Int      
   uploadedAt  DateTime @default(now())
+
+   @@unique([adminId, docType], name: "adminId_docType_unique")
 }
+
 model Admin {
-  id                String   @id @default(uuid())
+  id                String         @id @default(uuid())
   instituteName     String
   instituteType     InstituteType
   fullName          String
-  email             String     @unique    
-  phoneNumber       String      @unique   
+  email             String         @unique
+  phoneNumber       String         @unique
   instituteAddress  String
   city              String
   state             String
   postalCode        String
   password          String
   role              Role           @default(user)
+
   acceptedTerms     Boolean
   acceptedPrivacy   Boolean
 
-  
   // Email verification
-  
-  emailToken        String?        @unique      // token for email verification
+  emailToken        String?        @unique
   emailVerified     Boolean        @default(false)
-  verificationExpiry DateTime?                    // when email token expires
+  verificationExpiry DateTime?
 
-  
   // Phone verification
-  
   otpCode           String?
   otpExpiry         DateTime?
-  otpAttempts       Int      @default(0)
-  phoneVerified     Boolean  @default(false)
-  accountStatus     AccountStatus @default(PENDING_VERIFICATION)
+  otpAttempts       Int            @default(0)
+  phoneVerified     Boolean        @default(false)
+
+  // Account & KYC
+  accountStatus     AccountStatus  @default(PENDING_VERIFICATION)
+  kycStatus         KycStatus      @default(PENDING)
+  kycRejectReason   String?
+  kycDocuments      KycDocument[]
+
   refreshToken      String?
 
-
-  // KYC
-  kycStatus         KycStatus       @default(PENDING)
-  kycRejectReason   String?
-  kycDocuments      KycDocument[]   // relation
-  
-  // Timestamps
-  
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
